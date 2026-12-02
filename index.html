@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PinkSync | School Organization Hub</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js" defer></script>
+</head>
+
+<body>
+
+  <!-- AUTHENTICATION -->
+  <section id="authSection" class="auth-container">
+    <div class="auth-card">
+      <h1 class="logo">Pink<span>Sync.</span></h1>
+      <p class="subtitle">Your school. Your organizations. In sync.</p>
+
+      <div class="auth-tabs">
+        <button id="loginTab" class="active" type="button">Login</button>
+        <button id="signupTab" type="button">Sign Up</button>
+      </div>
+
+      <form id="loginForm">
+        <h2>Welcome back!</h2>
+
+        <label for="loginEmail">Email address</label>
+        <input id="loginEmail" type="email" placeholder="Enter your email" required>
+
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" placeholder="Enter your password" required>
+
+        <button type="submit" class="primary-btn">Login</button>
+      </form>
+
+      <form id="signupForm" class="hidden">
+        <h2>Create your account</h2>
+
+        <label for="signupName">Full name</label>
+        <input id="signupName" type="text" placeholder="Your full name" required>
+
+        <label for="signupEmail">Email address</label>
+        <input id="signupEmail" type="email" placeholder="Enter your email" required>
+
+        <label for="signupPassword">Password</label>
+        <input id="signupPassword" type="password" minlength="8" placeholder="At least 8 characters" required>
+
+        <label for="accountType">Account type</label>
+        <select id="accountType" required>
+          <option value="student">Regular Student</option>
+          <option value="officer">Organization Officer</option>
+        </select>
+
+        <div id="officerFields" class="hidden">
+          <label for="organization">Organization</label>
+          <select id="organization">
+            <option value="SSLG">SSLG</option>
+            <option value="YES-O">YES-O</option>
+            <option value="BKD">BKD</option>
+          </select>
+
+          <label for="position">Officer position</label>
+          <input id="position" type="text" placeholder="e.g. Secretary">
+        </div>
+
+        <button type="submit" class="primary-btn">Create Account</button>
+      </form>
+
+      <p id="authMessage" class="message" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- MAIN WEBSITE -->
+  <div id="appSection" class="hidden">
+
+    <header class="topbar">
+      <h1 class="logo">Pink<span>Sync.</span></h1>
+
+      <div class="user-area">
+        <span id="userName">Student</span>
+        <button id="logoutBtn" class="logout-btn" type="button">Logout</button>
+      </div>
+    </header>
+
+    <div class="app-layout">
+
+      <!-- NAVIGATION -->
+      <aside class="sidebar">
+        <button class="nav-btn active" data-page="dashboard" type="button">Dashboard</button>
+        <button class="nav-btn" data-page="calendar" type="button">School Calendar</button>
+        <button class="nav-btn" data-page="suggestions" type="button">Suggestions</button>
+
+        <div id="officerNavigation" class="hidden">
+          <p class="sidebar-heading">OFFICER ACCESS</p>
+          <button class="nav-btn" data-page="createEvent" type="button">Create Event</button>
+          <button class="nav-btn" data-page="chats" type="button">Organization Chats</button>
+        </div>
+
+        <div id="approverNavigation" class="hidden">
+          <p class="sidebar-heading">APPROVALS</p>
+          <button class="nav-btn" data-page="approvals" type="button">Officer Requests</button>
+          <button class="nav-btn" data-page="eventApprovals" type="button">Event Approvals</button>
+        </div>
+      </aside>
+
+      <!-- PAGE CONTENT -->
+      <main class="main-content">
+
+        <!-- DASHBOARD -->
+        <section id="dashboardPage" class="page">
+          <h2>Welcome to PinkSync! 💗</h2>
+          <p class="subtitle">Stay updated with everything happening in your school.</p>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <h3 id="eventCount">0</h3>
+              <p>Upcoming Events</p>
+            </div>
+
+            <div class="stat-card">
+              <h3 id="suggestionCount">0</h3>
+              <p>Student Suggestions</p>
+            </div>
+          </div>
+
+          <h3>Upcoming School Events</h3>
+          <div id="dashboardEvents" class="event-list"></div>
+        </section>
+
+        <!-- CALENDAR -->
+        <section id="calendarPage" class="page hidden">
+          <h2>School Calendar</h2>
+          <p>See approved events from SSLG, YES-O, and BKD.</p>
+
+          <select id="calendarFilter">
+            <option value="all">All Organizations</option>
+            <option value="SSLG">SSLG</option>
+            <option value="YES-O">YES-O</option>
+            <option value="BKD">BKD</option>
+          </select>
+
+          <div id="calendarEvents" class="event-list"></div>
+        </section>
+
+        <!-- CREATE EVENT -->
+        <section id="createEventPage" class="page hidden">
+          <h2>Create a School Event</h2>
+          <p>Only verified organization officers can submit events.</p>
+
+          <form id="eventForm" class="content-form">
+            <label for="eventTitle">Event name</label>
+            <input id="eventTitle" type="text" required>
+
+            <label for="eventDate">Event date</label>
+            <input id="eventDate" type="date" required>
+
+            <label for="eventTime">Event time</label>
+            <input id="eventTime" type="time">
+
+            <label for="eventLocation">Location</label>
+            <input id="eventLocation" type="text">
+
+            <label for="eventDescription">Description</label>
+            <textarea id="eventDescription" rows="4"></textarea>
+
+            <button type="submit" class="primary-btn">Submit Event for Approval</button>
+          </form>
+
+          <p id="eventMessage" class="message" aria-live="polite"></p>
+        </section>
+
+        <!-- ORGANIZATION CHATS -->
+        <section id="chatsPage" class="page hidden">
+          <h2>Organization Chats</h2>
+          <p>Communicate with verified members of your organization.</p>
+
+          <div class="chat-card">
+            <h3 id="chatOrganization">Organization Chat</h3>
+
+            <div id="chatMessages" class="chat-messages"></div>
+
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" type="text" placeholder="Write a message..." required>
+              <button type="submit" class="primary-btn">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- SUGGESTIONS -->
+        <section id="suggestionsPage" class="page hidden">
+          <h2>Student Suggestions 💡</h2>
+          <p>Share your ideas to help improve school activities.</p>
+
+          <form id="suggestionForm" class="content-form">
+            <label for="suggestionText">Your suggestion</label>
+            <textarea id="suggestionText" rows="4" placeholder="Share your idea here..." required></textarea>
+            <button type="submit" class="primary-btn">Submit Suggestion</button>
+          </form>
+
+          <p id="suggestionMessage" class="message" aria-live="polite"></p>
+          <div id="suggestionList"></div>
+        </section>
+
+        <!-- OFFICER REQUEST APPROVAL -->
+        <section id="approvalsPage" class="page hidden">
+          <h2>Officer Verification Requests</h2>
+          <p>Review requests from students who want officer access.</p>
+          <div id="officerRequests"></div>
+        </section>
+
+        <!-- EVENT APPROVAL -->
+        <section id="eventApprovalsPage" class="page hidden">
+          <h2>Event Approval</h2>
+          <p>Review events submitted by verified organization officers.</p>
+          <div id="pendingEvents"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+</body>
+</html>
