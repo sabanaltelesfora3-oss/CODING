@@ -1,8 +1,9 @@
-
+ 
 // ==========================================
-// PINKSYNC - SUPABASE CONNECTION
+// PINKSYNC - COMPLETE JAVASCRIPT
 // ==========================================
 
+// 1. SUPABASE CONNECTION
 const SUPABASE_URL = "https://seogezdylialiqgnwqjy.supabase.co";
 const SUPABASE_KEY = "sb_publishable_A3mAZl1nwStCcWtOXMXi8Q_nz4hipgF";
 
@@ -11,828 +12,725 @@ const db = window.supabase.createClient(
   SUPABASE_KEY
 );
 
-// ==========================================
-// GLOBAL VARIABLES
-// ==========================================
-
-let currentUser = null;
-let currentProfile = null;
-let chatSubscription = null;
-
+// 2. HELPER FUNCTIONS
 const $ = (id) => document.getElementById(id);
 
-const organizations = ["SSLG", "YES-O", "BKD"];
-
-function showMessage(id, message) {
+const showMessage = (id, message, type = "error") => {
   const element = $(id);
-  if (element) element.textContent = message;
-}
+  if (!element) return;
 
-function escapeHTML(value = "") {
-  return String(value).replace(/[&<>"']/g, character => ({
+  element.textContent = message;
+  element.className = `message ${type}`;
+};
+
+const escapeHTML = (value = "") =>
+  String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
   })[character]);
-}
 
-function formatDate(date) {
-  return new Date(date + "T00:00:00").toLocaleDateString(
-    "en-PH",
-    { year: "numeric", month: "long", day: "numeric" }
-  );
-}
+const showEmpty = (container, message) => {
+  if (container) {
+    container.innerHTML =
+      `<div class="empty-state">${escapeHTML(message)}</div>`;
+  }
+};
 
-function showEmpty(container, message) {
-  $(container).innerHTML =
-    `<div class="empty-state">${escapeHTML(message)}</div>`;
-}
+const setLoading = (button, loading, originalText = "Submit") => {
+  if (!button) return;
+  button.disabled = loading;
+  button.textContent = loading ? "Please wait..." : originalText;
+};
 
-// ==========================================
-// AUTHENTICATION TABS
-// ==========================================
+// 3. GLOBAL USER INFORMATION
+let currentUser = null;
+let currentProfile = null;
 
-$("loginTab").addEventListener("click", () => {
-  $("loginForm").classList.remove("hidden");
-  $("signupForm").classList.add("hidden");
-
-  $("loginTab").classList.add("active");
-  $("signupTab").classList.remove("active");
-
+// 4. LOGIN AND SIGNUP TABS
+$("loginTab")?.addEventListener("click", () => {
+  $("loginForm")?.classList.remove("hidden");
+  $("signupForm")?.classList.add("hidden");
   showMessage("authMessage", "");
 });
 
-$("signupTab").addEventListener("click", () => {
-  $("signupForm").classList.remove("hidden");
-  $("loginForm").classList.add("hidden");
-
-  $("signupTab").classList.add("active");
-  $("loginTab").classList.remove("active");
-
+$("signupTab")?.addEventListener("click", () => {
+  $("signupForm")?.classList.remove("hidden");
+  $("loginForm")?.classList.add("hidden");
   showMessage("authMessage", "");
 });
 
-// Show officer fields only when officer is selected.
+// 5. SHOW OFFICER SIGNUP FIELDS
+$("signupRole")?.addEventListener("change", () => {
+  const isOfficer = $("signupRole").value === "officer";
 
-$("accountType").addEventListener("change", () => {
-  $("officerFields").classList.toggle(
-    "hidden",
-    $("accountType").value !== "officer"
-  );
+  $("officerFields")?.classList.toggle("hidden", !isOfficer);
+
+  if ($("signupOrganization")) {
+    $("signupOrganization").required = isOfficer;
+  }
+
+  if ($("signupPosition")) {
+    $("signupPosition").required = isOfficer;
+  }
 });
 
-// ==========================================
-// SIGN UP
-// ==========================================
-
-$("signupForm").addEventListener("submit", async (event) => {
+// 6. SIGN UP
+$("signupForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const name = $("signupName").value.trim();
+  const button = $("signupForm").querySelector(
+    'button[type="submit"]'
+  );
+
+  const fullName = $("signupName").value.trim();
   const email = $("signupEmail").value.trim();
   const password = $("signupPassword").value;
+  const requestedRole = $("signupRole").value;
+  const organization = $("signupOrganization")?.value || "";
+  const position = $("signupPosition")?.value || "";
 
-  const accountType = $("accountType").value;
-  const organization = $("organization").value;
-  const position = $("position").value.trim();
-
-  if (accountType === "officer" && !position) {
-    showMessage("authMessage", "Please enter your officer position.");
+  if (requestedRole === "officer" && (!organization || !position)) {
+    showMessage("authMessage", "Please complete your officer details.");
     return;
   }
 
-  showMessage("authMessage", "Creating your account...");
+  setLoading(button, true, "Create Account");
 
-  const { data, error } = await db.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        full_name: name,
-        requested_account_type: accountType,
-        requested_organization:
-          accountType === "officer" ? organization : null,
-        requested_position:
-          accountType === "officer" ? position : null
+  try {
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: fullName,
+          requested_role: requestedRole,
+          organization,
+          position
+        }
       }
+    });
+
+    if (error) throw error;
+
+    if (!data.session) {
+      showMessage(
+        "authMessage",
+        "Account created! Check your email to verify your account before logging in.",
+        "success"
+      );
+      return;
     }
-  });
 
-  if (error) {
+    await startApp(data.user);
+
+  } catch (error) {
     showMessage("authMessage", error.message);
-    return;
+  } finally {
+    setLoading(button, false, "Create Account");
   }
-
-  if (!data.session) {
-    showMessage(
-      "authMessage",
-      "Account created! Please verify your email, then log in. Your officer request will be submitted after your first login."
-    );
-    return;
-  }
-
-  await startApp(data.user);
 });
 
-// ==========================================
-// LOGIN
-// ==========================================
-
-$("loginForm").addEventListener("submit", async (event) => {
+// 7. LOGIN
+$("loginForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
+
+  const button = $("loginForm").querySelector(
+    'button[type="submit"]'
+  );
 
   const email = $("loginEmail").value.trim();
   const password = $("loginPassword").value;
 
-  showMessage("authMessage", "Logging in...");
+  setLoading(button, true, "Login");
 
-  const { data, error } = await db.auth.signInWithPassword({
-    email,
-    password
-  });
+  try {
+    const { data, error } = await db.auth.signInWithPassword({
+      email,
+      password
+    });
 
-  if (error) {
+    if (error) throw error;
+
+    await startApp(data.user);
+
+  } catch (error) {
     showMessage("authMessage", error.message);
-    return;
+  } finally {
+    setLoading(button, false, "Login");
   }
-
-  await startApp(data.user);
 });
 
-// ==========================================
-// CREATE OR LOAD STUDENT PROFILE
-// ==========================================
+// 8. LOAD USER PROFILE AND START APP
+async function startApp(user) {
+  currentUser = user;
 
-async function ensureProfile(user) {
-  const { data: existing, error } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  try {
+    let { data: profile, error } = await db
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
 
-  if (error) throw error;
+    if (error) throw error;
 
-  if (existing) return existing;
+    if (!profile) {
+      const { data: newProfile, error: insertError } = await db
+        .from("profiles")
+        .insert({
+          id: user.id,
+          full_name: user.user_metadata.full_name || user.email,
+          role: "student",
+          organization: null
+        })
+        .select()
+        .single();
 
-  const fullName =
-    user.user_metadata?.full_name ||
-    user.email.split("@")[0];
+      if (insertError) throw insertError;
+      profile = newProfile;
+    }
 
-  const { data: profile, error: insertError } = await db
-    .from("profiles")
-    .insert({
-      id: user.id,
-      full_name: fullName,
-      role: "student",
-      organization: null
-    })
-    .select()
-    .single();
+    currentProfile = profile;
 
-  if (insertError) throw insertError;
+    // Submit an officer request if the user signed up as an officer.
+    if (user.user_metadata.requested_role === "officer") {
+      await createOfficerRequest(user);
+    }
 
-  return profile;
+    $("authSection")?.classList.add("hidden");
+    $("appSection")?.classList.remove("hidden");
+
+    if ($("userName")) {
+      $("userName").textContent = profile.full_name || user.email;
+    }
+
+    if ($("userRole")) {
+      $("userRole").textContent = profile.role;
+    }
+
+    $("officerNavigation")?.classList.toggle(
+      "hidden",
+      profile.role !== "officer"
+    );
+
+    $("approverNavigation")?.classList.toggle(
+      "hidden",
+      profile.role !== "approver"
+    );
+
+    document.querySelectorAll("[data-page]").forEach((button) => {
+      const page = button.dataset.page;
+
+      button.classList.toggle(
+        "hidden",
+        (page === "createEventPage" || page === "chatsPage") &&
+        profile.role !== "officer"
+      );
+
+      button.classList.toggle(
+        "hidden",
+        (page === "approvalsPage" || page === "eventApprovalsPage") &&
+        profile.role !== "approver"
+      );
+    });
+
+    showPage("dashboardPage");
+    await loadDashboard();
+
+  } catch (error) {
+    console.error("START APP ERROR:", error);
+    showMessage("authMessage", error.message);
+  }
 }
 
-// ==========================================
-// SUBMIT OFFICER REQUEST AFTER FIRST LOGIN
-// ==========================================
-
-async function submitPendingOfficerRequest(user, profile) {
-  const metadata = user.user_metadata || {};
-
-  if (
-    metadata.requested_account_type !== "officer" ||
-    profile.role !== "student"
-  ) {
-    return;
-  }
-
-  const organization = metadata.requested_organization;
-  const position = metadata.requested_position;
-
-  if (!organizations.includes(organization) || !position) {
-    return;
-  }
-
-  const { data: existing, error: checkError } = await db
+// 9. CREATE OFFICER REQUEST
+async function createOfficerRequest(user) {
+  const { data: existing, error: searchError } = await db
     .from("officer_requests")
-    .select("id")
+    .select("id, status")
     .eq("user_id", user.id)
-    .eq("status", "pending")
     .maybeSingle();
 
-  if (checkError) throw checkError;
+  if (searchError) throw searchError;
   if (existing) return;
 
   const { error } = await db
     .from("officer_requests")
     .insert({
       user_id: user.id,
-      organization,
-      position,
+      organization: user.user_metadata.organization,
+      position: user.user_metadata.position,
       status: "pending"
     });
 
   if (error) throw error;
 }
 
-// ==========================================
-// START WEBSITE
-// ==========================================
-
-async function startApp(user) {
-  try {
-    currentUser = user;
-
-    currentProfile = await ensureProfile(user);
-
-    await submitPendingOfficerRequest(user, currentProfile);
-
-    $("authSection").classList.add("hidden");
-    $("appSection").classList.remove("hidden");
-
-    $("userName").textContent = currentProfile.full_name;
-
-    const isOfficer = currentProfile.role === "officer";
-    const isApprover = currentProfile.role === "approver";
-
-    $("officerNavigation").classList.toggle(
-      "hidden",
-      !isOfficer && !isApprover
-    );
-
-    $("approverNavigation").classList.toggle(
-      "hidden",
-      !isApprover
-    );
-
-    showPage("dashboard");
-
-  } catch (error) {
-    showMessage("authMessage", error.message);
-    $("authSection").classList.remove("hidden");
-    $("appSection").classList.add("hidden");
-  }
-}
-
-// ==========================================
-// LOGOUT
-// ==========================================
-
-$("logoutBtn").addEventListener("click", async () => {
-  if (chatSubscription) {
-    await db.removeChannel(chatSubscription);
-    chatSubscription = null;
-  }
-
-  await db.auth.signOut();
-
-  currentUser = null;
-  currentProfile = null;
-
-  $("appSection").classList.add("hidden");
-  $("authSection").classList.remove("hidden");
-
-  showMessage("authMessage", "You have logged out.");
-});
-
-// ==========================================
-// PAGE NAVIGATION
-// ==========================================
-
-const pages = {
-  dashboard: "dashboardPage",
-  calendar: "calendarPage",
-  createEvent: "createEventPage",
-  chats: "chatsPage",
-  suggestions: "suggestionsPage",
-  approvals: "approvalsPage",
-  eventApprovals: "eventApprovalsPage"
-};
-
-function showPage(page) {
-  if (!currentProfile) return;
-
-  const pageId = pages[page];
-
-  if (!pageId) return;
-
-  const officerPages = ["createEvent", "chats"];
-  const approverPages = ["approvals", "eventApprovals"];
-
-  if (
-    officerPages.includes(page) &&
-    !["officer", "approver"].includes(currentProfile.role)
-  ) {
-    return;
-  }
-
-  if (
-    approverPages.includes(page) &&
-    currentProfile.role !== "approver"
-  ) {
-    return;
-  }
-
-  document.querySelectorAll(".page").forEach(section => {
-    section.classList.add("hidden");
+// 10. PAGE NAVIGATION
+function showPage(pageId) {
+  document.querySelectorAll(".page").forEach((page) => {
+    page.classList.add("hidden");
   });
 
-  $(pageId).classList.remove("hidden");
+  $(pageId)?.classList.remove("hidden");
 
-  document.querySelectorAll(".nav-btn").forEach(button => {
+  document.querySelectorAll("[data-page]").forEach((button) => {
     button.classList.toggle(
       "active",
-      button.dataset.page === page
+      button.dataset.page === pageId
     );
   });
 
-  if (page === "dashboard") loadDashboard();
-  if (page === "calendar") loadCalendar();
-  if (page === "suggestions") loadSuggestions();
-  if (page === "chats") loadChat();
-  if (page === "approvals") loadOfficerRequests();
-  if (page === "eventApprovals") loadPendingEvents();
+  if (pageId === "dashboardPage") loadDashboard();
+  if (pageId === "calendarPage") loadCalendar();
+  if (pageId === "chatsPage") loadMessages();
+  if (pageId === "suggestionsPage") loadSuggestions();
+  if (pageId === "approvalsPage") loadOfficerRequests();
+  if (pageId === "eventApprovalsPage") loadPendingEvents();
 }
 
-document.querySelectorAll(".nav-btn").forEach(button => {
+document.querySelectorAll("[data-page]").forEach((button) => {
   button.addEventListener("click", () => {
     showPage(button.dataset.page);
   });
 });
 
-// ==========================================
-// LOAD EVENTS
-// ==========================================
+// 11. DASHBOARD
+async function loadDashboard() {
+  if (!currentUser) return;
 
-async function getApprovedEvents() {
-  const { data, error } = await db
+  const { data: events, error } = await db
     .from("events")
     .select("*")
     .eq("status", "approved")
     .order("event_date", { ascending: true });
 
-  if (error) throw error;
+  if (error) {
+    console.error(error);
+    return;
+  }
 
-  return data || [];
-}
-
-function eventCard(item) {
-  return `
-    <article class="event-card">
-      <h3>${escapeHTML(item.title)}</h3>
-      <p><strong>Date:</strong> ${escapeHTML(formatDate(item.event_date))}</p>
-      <p><strong>Time:</strong> ${escapeHTML(item.event_time || "Not specified")}</p>
-      <p><strong>Location:</strong> ${escapeHTML(item.location || "Not specified")}</p>
-      <p>${escapeHTML(item.description || "")}</p>
-      <span class="event-tag">${escapeHTML(item.organization)}</span>
-    </article>
-  `;
-}
-
-// ==========================================
-// DASHBOARD
-// ==========================================
-
-async function loadDashboard() {
-  try {
-    const events = await getApprovedEvents();
-
+  if ($("eventCount")) {
     $("eventCount").textContent = events.length;
+  }
 
-    const { count, error } = await db
-      .from("suggestions")
-      .select("*", { count: "exact", head: true });
+  const { count, error: suggestionError } = await db
+    .from("suggestions")
+    .select("*", { count: "exact", head: true });
 
-    if (error) throw error;
-
+  if (!suggestionError && $("suggestionCount")) {
     $("suggestionCount").textContent = count || 0;
-
-    const upcoming = events.filter(item =>
-      item.event_date >= new Date().toISOString().slice(0, 10)
-    );
-
-    $("dashboardEvents").innerHTML = upcoming.length
-      ? upcoming.map(eventCard).join("")
-      : `<div class="empty-state">No upcoming events yet. Check back soon! 💗</div>`;
-
-  } catch (error) {
-    showEmpty("dashboardEvents", error.message);
   }
+
+  const container = $("dashboardEvents");
+  if (!container) return;
+
+  if (!events.length) {
+    showEmpty(container, "No upcoming events yet.");
+    return;
+  }
+
+  container.innerHTML = events.slice(0, 5).map((event) => `
+    <div class="event-card">
+      <h3>${escapeHTML(event.title)}</h3>
+      <p>${escapeHTML(event.organization)}</p>
+      <p>${escapeHTML(event.event_date)}</p>
+      <p>${escapeHTML(event.event_time || "")}</p>
+      <p>${escapeHTML(event.location || "")}</p>
+    </div>
+  `).join("");
 }
 
-// ==========================================
-// SCHOOL CALENDAR
-// ==========================================
-
+// 12. EVENT CALENDAR
 async function loadCalendar() {
-  try {
-    const events = await getApprovedEvents();
-    const filter = $("calendarFilter").value;
+  const container = $("calendarEvents");
+  if (!container) return;
 
-    const filtered = filter === "all"
-      ? events
-      : events.filter(item => item.organization === filter);
+  let query = db
+    .from("events")
+    .select("*")
+    .eq("status", "approved")
+    .order("event_date", { ascending: true });
 
-    $("calendarEvents").innerHTML = filtered.length
-      ? filtered.map(eventCard).join("")
-      : `<div class="empty-state">No approved events found.</div>`;
+  const filter = $("calendarFilter")?.value;
 
-  } catch (error) {
-    showEmpty("calendarEvents", error.message);
+  if (filter && filter !== "all") {
+    query = query.eq("organization", filter);
   }
+
+  const { data: events, error } = await query;
+
+  if (error) {
+    showEmpty(container, error.message);
+    return;
+  }
+
+  if (!events.length) {
+    showEmpty(container, "No events found.");
+    return;
+  }
+
+  container.innerHTML = events.map((event) => `
+    <div class="event-card">
+      <h3>${escapeHTML(event.title)}</h3>
+      <p>Organization: ${escapeHTML(event.organization)}</p>
+      <p>Date: ${escapeHTML(event.event_date)}</p>
+      <p>Time: ${escapeHTML(event.event_time || "Not specified")}</p>
+      <p>Location: ${escapeHTML(event.location || "Not specified")}</p>
+      <p>${escapeHTML(event.description || "")}</p>
+    </div>
+  `).join("");
 }
 
-$("calendarFilter").addEventListener("change", loadCalendar);
+$("calendarFilter")?.addEventListener("change", loadCalendar);
 
-// ==========================================
-// CREATE EVENT
-// ==========================================
-
-$("eventForm").addEventListener("submit", async (event) => {
+// 13. SUBMIT EVENT
+$("eventForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (
-    currentProfile.role !== "officer" ||
-    !organizations.includes(currentProfile.organization)
-  ) {
-    showMessage("eventMessage", "Verified officer access is required.");
+  if (currentProfile?.role !== "officer") {
+    showMessage("eventMessage", "Only approved officers can submit events.");
     return;
   }
 
-  const title = $("eventTitle").value.trim();
-  const date = $("eventDate").value;
+  const button = $("eventForm").querySelector(
+    'button[type="submit"]'
+  );
 
-  if (!title || !date) {
-    showMessage("eventMessage", "Please complete the required fields.");
-    return;
-  }
+  setLoading(button, true, "Submit Event");
 
-  const { error } = await db
-    .from("events")
-    .insert({
-      title,
+  try {
+    const { error } = await db.from("events").insert({
+      title: $("eventTitle").value.trim(),
       organization: currentProfile.organization,
-      event_date: date,
-      event_time: $("eventTime").value || null,
+      event_date: $("eventDate").value,
+      event_time: $("eventTime").value,
       location: $("eventLocation").value.trim(),
       description: $("eventDescription").value.trim(),
       created_by: currentUser.id,
       status: "pending"
     });
 
-  if (error) {
+    if (error) throw error;
+
+    showMessage(
+      "eventMessage",
+      "Event submitted for approval!",
+      "success"
+    );
+
+    $("eventForm").reset();
+
+  } catch (error) {
     showMessage("eventMessage", error.message);
-    return;
+  } finally {
+    setLoading(button, false, "Submit Event");
   }
-
-  $("eventForm").reset();
-
-  showMessage(
-    "eventMessage",
-    "Your event has been submitted for approval! 💗"
-  );
 });
 
-// ==========================================
-// STUDENT SUGGESTIONS
-// ==========================================
+// 14. ORGANIZATION CHATS
+async function loadMessages() {
+  const container = $("chatMessages");
+  if (!container) return;
 
-$("suggestionForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  const content = $("suggestionText").value.trim();
-
-  if (!content) return;
-
-  const { error } = await db
-    .from("suggestions")
-    .insert({
-      user_id: currentUser.id,
-      content,
-      status: "new"
-    });
-
-  if (error) {
-    showMessage("suggestionMessage", error.message);
-    return;
-  }
-
-  $("suggestionForm").reset();
-
-  showMessage(
-    "suggestionMessage",
-    "Your suggestion has been submitted. Thank you! 💗"
-  );
-
-  loadSuggestions();
-  loadDashboard();
-});
-
-async function loadSuggestions() {
-  const { data, error } = await db
-    .from("suggestions")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    showEmpty("suggestionList", error.message);
-    return;
-  }
-
-  $("suggestionList").innerHTML = data.length
-    ? data.map(item => `
-        <article class="suggestion-card">
-          <p>${escapeHTML(item.content)}</p>
-          <span class="event-tag">${escapeHTML(item.status)}</span>
-        </article>
-      `).join("")
-    : `<div class="empty-state">No suggestions yet. Be the first to share an idea!</div>`;
-}
-
-// ==========================================
-// ORGANIZATION CHAT
-// ==========================================
-
-async function loadChat() {
-  if (!["officer", "approver"].includes(currentProfile.role)) {
+  if (currentProfile?.role !== "officer") {
+    showEmpty(container, "Only approved officers can access organization chats.");
     return;
   }
 
   const organization = currentProfile.organization;
 
-  if (!organizations.includes(organization)) return;
-
-  $("chatOrganization").textContent = organization + " Chat";
-
-  const { data, error } = await db
+  const { data: messages, error } = await db
     .from("messages")
-    .select("id, content, created_at, user_id")
+    .select("*")
     .eq("organization", organization)
     .order("created_at", { ascending: true });
 
   if (error) {
-    showEmpty("chatMessages", error.message);
+    showEmpty(container, error.message);
     return;
   }
 
-  const userIds = [...new Set(data.map(message => message.user_id))];
-  const names = {};
-
-  if (userIds.length) {
-    const { data: profiles } = await db
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", userIds);
-
-    (profiles || []).forEach(profile => {
-      names[profile.id] = profile.full_name;
-    });
+  if (!messages.length) {
+    showEmpty(container, "No messages yet.");
+    return;
   }
 
-  $("chatMessages").innerHTML = data.length
-    ? data.map(message => `
-        <div class="chat-message">
-          <small>${escapeHTML(names[message.user_id] || "Officer")}</small>
-          ${escapeHTML(message.content)}
-        </div>
-      `).join("")
-    : `<div class="empty-state">No messages yet. Start the conversation!</div>`;
+  container.innerHTML = messages.map((message) => `
+    <div class="chat-message">
+      <strong>${escapeHTML(message.full_name || "Officer")}</strong>
+      <p>${escapeHTML(message.content)}</p>
+      <small>${escapeHTML(message.created_at || "")}</small>
+    </div>
+  `).join("");
 
-  $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
-
-  if (!chatSubscription) {
-    chatSubscription = db
-      .channel("pink-sync-" + organization)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: "organization=eq." + organization
-        },
-        () => loadChat()
-      )
-      .subscribe();
-  }
+  container.scrollTop = container.scrollHeight;
 }
 
-$("chatForm").addEventListener("submit", async (event) => {
+$("chatForm")?.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (!["officer", "approver"].includes(currentProfile.role)) {
+  if (currentProfile?.role !== "officer") {
+    showMessage("chatMessage", "Only approved officers can send messages.");
     return;
   }
 
   const content = $("chatInput").value.trim();
-
   if (!content) return;
 
-  const { error } = await db
-    .from("messages")
-    .insert({
-      user_id: currentUser.id,
-      organization: currentProfile.organization,
-      content
-    });
+  const { error } = await db.from("messages").insert({
+    user_id: currentUser.id,
+    organization: currentProfile.organization,
+    content
+  });
 
   if (error) {
-    alert(error.message);
+    showMessage("chatMessage", error.message);
     return;
   }
 
   $("chatInput").value = "";
-  await loadChat();
+  await loadMessages();
 });
 
-// ==========================================
-// APPROVER: OFFICER REQUESTS
-// ==========================================
+// 15. STUDENT SUGGESTIONS
+$("suggestionForm")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
 
-async function loadOfficerRequests() {
-  if (currentProfile.role !== "approver") return;
+  const content = $("suggestionText").value.trim();
+  if (!content) return;
+
+  const button = $("suggestionForm").querySelector(
+    'button[type="submit"]'
+  );
+
+  setLoading(button, true, "Submit Suggestion");
+
+  try {
+    const { error } = await db.from("suggestions").insert({
+      user_id: currentUser.id,
+      content,
+      status: "pending"
+    });
+
+    if (error) throw error;
+
+    showMessage(
+      "suggestionMessage",
+      "Your suggestion has been submitted!",
+      "success"
+    );
+
+    $("suggestionForm").reset();
+    await loadSuggestions();
+
+  } catch (error) {
+    showMessage("suggestionMessage", error.message);
+  } finally {
+    setLoading(button, false, "Submit Suggestion");
+  }
+});
+
+async function loadSuggestions() {
+  const container = $("suggestionList");
+  if (!container || !currentUser) return;
 
   const { data, error } = await db
-    .from("officer_requests")
+    .from("suggestions")
     .select("*")
-    .eq("organization", currentProfile.organization)
-    .eq("status", "pending")
-    .order("created_at", { ascending: true });
+    .eq("user_id", currentUser.id)
+    .order("created_at", { ascending: false });
 
   if (error) {
-    showEmpty("officerRequests", error.message);
+    showEmpty(container, error.message);
     return;
   }
 
   if (!data.length) {
-    showEmpty("officerRequests", "No pending officer requests.");
+    showEmpty(container, "You haven't submitted any suggestions.");
     return;
   }
 
-  const userIds = [...new Set(data.map(request => request.user_id))];
-  const names = {};
+  container.innerHTML = data.map((suggestion) => `
+    <div class="suggestion-card">
+      <p>${escapeHTML(suggestion.content)}</p>
+      <small>Status: ${escapeHTML(suggestion.status)}</small>
+    </div>
+  `).join("");
+}
 
-  const { data: profiles } = await db
-    .from("profiles")
-    .select("id, full_name")
-    .in("id", userIds);
+// 16. OFFICER REQUEST APPROVALS
+async function loadOfficerRequests() {
+  const container = $("officerRequests");
+  if (!container) return;
 
-  (profiles || []).forEach(profile => {
-    names[profile.id] = profile.full_name;
-  });
+  if (currentProfile?.role !== "approver") {
+    showEmpty(container, "You do not have permission to view this page.");
+    return;
+  }
 
-  $("officerRequests").innerHTML = data.map(request => `
-    <article class="approval-card">
-      <h3>${escapeHTML(names[request.user_id] || "Student")}</h3>
+  const { data, error } = await db
+    .from("officer_requests")
+    .select("*")
+    .eq("status", "pending");
+
+  if (error) {
+    showEmpty(container, error.message);
+    return;
+  }
+
+  if (!data.length) {
+    showEmpty(container, "No pending officer requests.");
+    return;
+  }
+
+  container.innerHTML = data.map((request) => `
+    <div class="approval-card">
       <p>Organization: ${escapeHTML(request.organization)}</p>
       <p>Position: ${escapeHTML(request.position)}</p>
-      <div class="approval-actions">
-        <button class="approve-btn" data-request="${request.id}" data-user="${request.user_id}" data-decision="approved">Approve</button>
-        <button class="reject-btn" data-request="${request.id}" data-user="${request.user_id}" data-decision="rejected">Reject</button>
-      </div>
-    </article>
+      <button data-approve-officer="${escapeHTML(request.id)}">
+        Approve
+      </button>
+      <button data-reject-officer="${escapeHTML(request.id)}">
+        Reject
+      </button>
+    </div>
   `).join("");
 }
 
-$("officerRequests").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-request]");
-  if (!button) return;
+$("officerRequests")?.addEventListener("click", async (event) => {
+  const approveId = event.target.dataset.approveOfficer;
+  const rejectId = event.target.dataset.rejectOfficer;
 
-  await reviewOfficerRequest(
-    button.dataset.request,
-    button.dataset.user,
-    button.dataset.decision
-  );
+  if (approveId) {
+    await reviewOfficer(approveId, "approved");
+  }
+
+  if (rejectId) {
+    await reviewOfficer(rejectId, "rejected");
+  }
 });
 
-async function reviewOfficerRequest(requestId, userId, decision) {
-  if (currentProfile.role !== "approver") return;
+async function reviewOfficer(requestId, decision) {
+  if (currentProfile?.role !== "approver") return;
 
-  if (!["approved", "rejected"].includes(decision)) return;
-
-  if (decision === "approved") {
-    const { error: profileError } = await db
-      .from("profiles")
-      .update({
-        role: "officer",
-        organization: currentProfile.organization
-      })
-      .eq("id", userId);
-
-    if (profileError) {
-      alert("Could not approve profile: " + profileError.message);
-      return;
-    }
-  }
-
-  const { error } = await db
-    .from("officer_requests")
-    .update({
-      status: decision,
-      reviewed_by: currentUser.id
-    })
-    .eq("id", requestId);
-
-  if (error) {
-    alert("Could not update request: " + error.message);
-    return;
-  }
-
-  alert("Request " + decision + "!");
-  await loadOfficerRequests();
-});
-
-// ==========================================
-// APPROVER: EVENT APPROVALS
-// ==========================================
-
-async function loadPendingEvents() {
-  if (currentProfile.role !== "approver") return;
-
-  const { data, error } = await db
-    .from("events")
-    .select("*")
-    .eq("organization", currentProfile.organization)
-    .eq("status", "pending")
-    .order("event_date", { ascending: true });
-
-  if (error) {
-    showEmpty("pendingEvents", error.message);
-    return;
-  }
-
-  if (!data.length) {
-    showEmpty("pendingEvents", "No events waiting for approval.");
-    return;
-  }
-
-  $("pendingEvents").innerHTML = data.map(item => `
-    <article class="approval-card">
-      <h3>${escapeHTML(item.title)}</h3>
-      <p>Date: ${escapeHTML(formatDate(item.event_date))}</p>
-      <p>Location: ${escapeHTML(item.location || "Not specified")}</p>
-      <p>${escapeHTML(item.description || "")}</p>
-      <div class="approval-actions">
-        <button class="approve-btn" data-event="${item.id}" data-decision="approved">Approve</button>
-        <button class="reject-btn" data-event="${item.id}" data-decision="rejected">Reject</button>
-      </div>
-    </article>
-  `).join("");
-}
-
-$("pendingEvents").addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-event]");
-  if (!button) return;
-
-  await reviewEvent(
-    button.dataset.event,
-    button.dataset.decision
-  );
-});
-
-async function reviewEvent(eventId, decision) {
-  if (currentProfile.role !== "approver") return;
-
-  if (!["approved", "rejected"].includes(decision)) return;
-
-  const { error } = await db
-    .from("events")
-    .update({ status: decision })
-    .eq("id", eventId);
+  const { error } = await db.rpc("review_officer_request", {
+    request_id: requestId,
+    decision
+  });
 
   if (error) {
     alert(error.message);
     return;
   }
 
-  alert("Event " + decision + "!");
-  await loadPendingEvents();
+  alert(`Officer request ${decision}.`);
+  await loadOfficerRequests();
 }
 
-// ==========================================
-// INITIALIZE APP
-// ==========================================
+// 17. EVENT APPROVALS
+async function loadPendingEvents() {
+  const container = $("pendingEvents");
+  if (!container) return;
 
-async function initializeApp() {
-  if (
-    SUPABASE_URL.includes("PASTE_") ||
-    SUPABASE_KEY.includes("PASTE_")
-  ) {
-    showMessage(
-      "authMessage",
-      "Please add your Supabase Project URL and Publishable Key in script.js."
-    );
+  if (currentProfile?.role !== "approver") {
+    showEmpty(container, "You do not have permission to view this page.");
     return;
   }
 
+  const { data, error } = await db
+    .from("events")
+    .select("*")
+    .eq("status", "pending")
+    .order("event_date", { ascending: true });
+
+  if (error) {
+    showEmpty(container, error.message);
+    return;
+  }
+
+  if (!data.length) {
+    showEmpty(container, "No pending events.");
+    return;
+  }
+
+  container.innerHTML = data.map((event) => `
+    <div class="approval-card">
+      <h3>${escapeHTML(event.title)}</h3>
+      <p>Organization: ${escapeHTML(event.organization)}</p>
+      <p>Date: ${escapeHTML(event.event_date)}</p>
+      <p>${escapeHTML(event.description || "")}</p>
+      <button data-approve-event="${escapeHTML(event.id)}">
+        Approve
+      </button>
+      <button data-reject-event="${escapeHTML(event.id)}">
+        Reject
+      </button>
+    </div>
+  `).join("");
+}
+
+$("pendingEvents")?.addEventListener("click", async (event) => {
+  const approveId = event.target.dataset.approveEvent;
+  const rejectId = event.target.dataset.rejectEvent;
+
+  if (approveId) {
+    await reviewEvent(approveId, "approved");
+  }
+
+  if (rejectId) {
+    await reviewEvent(rejectId, "rejected");
+  }
+});
+
+async function reviewEvent(eventId, decision) {
+  if (currentProfile?.role !== "approver") return;
+
+  const { error } = await db
+    .from("events")
+    .update({ status: decision })
+    .eq("id", eventId)
+    .eq("status", "pending");
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  alert(`Event ${decision}.`);
+  await loadPendingEvents();
+}
+
+// 18. LOGOUT
+$("logoutBtn")?.addEventListener("click", async () => {
+  const { error } = await db.auth.signOut();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  currentUser = null;
+  currentProfile = null;
+
+  $("appSection")?.classList.add("hidden");
+  $("authSection")?.classList.remove("hidden");
+
+  $("loginForm")?.reset();
+  $("signupForm")?.reset();
+
+  $("loginForm")?.classList.remove("hidden");
+  $("signupForm")?.classList.add("hidden");
+});
+
+// 19. RESTORE LOGIN SESSION
+async function restoreSession() {
   const { data, error } = await db.auth.getSession();
 
   if (error) {
-    showMessage("authMessage", error.message);
+    console.error(error);
     return;
   }
 
@@ -841,4 +739,15 @@ async function initializeApp() {
   }
 }
 
-initializeApp();
+// 20. AUTHENTICATION STATE LISTENER
+db.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") {
+    currentUser = null;
+    currentProfile = null;
+    $("appSection")?.classList.add("hidden");
+    $("authSection")?.classList.remove("hidden");
+  }
+});
+
+// 21. START WEBSITE
+restoreSession();
